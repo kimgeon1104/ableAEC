@@ -66,6 +66,9 @@ jobs:
           if [ -d build/AbleAEC_artefacts/Release/AU ]; then cp -R build/AbleAEC_artefacts/Release/AU/AbleAEC.component dist/; fi
           mkdir -p dist/App
           cp -R build/AbleAEC_artefacts/Release/Standalone/. dist/App/
+          mkdir -p dist/licenses
+          cp src/dsp/third_party/pffft/LICENSE.txt dist/licenses/PFFFT-FFTPACK.txt
+          cp resources/fonts/OFL.txt dist/licenses/NanumGothic-OFL.txt
 
       - uses: actions/upload-artifact@v4
         with:

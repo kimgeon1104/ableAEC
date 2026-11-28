@@ -55,10 +55,20 @@ flowchart LR
 - [[docs/dsp-design|DSP 설계]]
 - [[docs/realistic-test|실환경 시뮬레이션 테스트]]
 
+## 타사 구성 요소
+
+| 구성 요소 | 용도 | 라이선스 |
+| --- | --- | --- |
+| [JUCE](https://juce.com) 8.0.4 | 플러그인·앱 프레임워크 | AGPLv3 / 상용 |
+| [PFFFT](https://bitbucket.org/jpommier/pffft) (Julien Pommier, FFTPACKv4 기반) | FFT (`src/dsp/third_party/pffft`) | FFTPACK (BSD 계열), `src/dsp/third_party/pffft/LICENSE.txt` |
+| 나눔고딕 서브셋 | 한국어 UI 글꼴 (`resources/fonts`) | SIL OFL 1.1, `resources/fonts/OFL.txt` |
+
+릴리스 zip의 `licenses/` 폴더에 PFFFT와 글꼴의 라이선스 전문이 들어 있습니다.
+
 ## 저장소 구조
 
 ```
-src/dsp/        AEC 알고리즘 코어 (JUCE 의존성 없음)
+src/dsp/        AEC 알고리즘 코어 (JUCE 의존성 없음, FFT는 third_party/pffft)
 src/plugin/     JUCE 플러그인 래퍼 (사이드체인 버스, 파라미터, UI, 프리셋·MIDI Controls.h, 한/영 문구 UiStrings.h)
 src/app/        독립 실행 앱 (트레이, 자동 실행, 입력 배치)
 resources/      UI 글꼴 (나눔고딕 서브셋, OFL)

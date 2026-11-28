@@ -138,7 +138,7 @@ private:
         float erleDb = 0, echoDelayMs = 0, leakage = 1, effFilterMs = 250, effRes = 0.2f, effFloorDb = -18;
         bool converged = false, echoPresent = false;
     };
-    static void runJob (HopJob& job) noexcept;
+    static void runJob (HopJob& job, bool split = false) noexcept;
 
     // Per mic channel: block FIFOs and the job slot. Channel 1's hop boundary sits half a hop
     // after channel 0's, so two different mic channels never process in the same host block.

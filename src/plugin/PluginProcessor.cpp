@@ -436,12 +436,31 @@ void AbleAecProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
 
+    // Smoothing off: spread the deferred part of each core's last hop (adaptation for the next
+    // hop) evenly over the host blocks until that channel's next hop. beginBlock() finishes
+    // anything left over, so the output is identical to calling processBlock() per hop.
+    if (! smoothActive)
+    {
+        for (int ch = 0; ch < numMic; ++ch)
+        {
+            auto& p = pipes[(size_t) ch];
+            if ((p.linked && ch == 1) || p.stale) // stale: the worker may still be using this core
+                continue;
+            auto& core = cores[(size_t) activeMode][(size_t) ch];
+            const float work = core.getDeferredWork();
+            if (work <= 0.0f)
+                continue;
+            const int blocksLeft = juce::jmax (1, (B - p.pos + numSamples - 1) / juce::jmax (1, numSamples));
+            core.continueBlock (work / (float) blocksLeft);
+        }
+    }
+
     // any extra output channels (should not happen with the supported layouts)
     for (int c = numMic; c < mainOut.getNumChannels(); ++c)
         mainOut.clear (c, 0, numSamples);
 }
 
-void AbleAecProcessor::runJob (HopJob& j) noexcept
+void AbleAecProcessor::runJob (HopJob& j, bool split) noexcept
 {
     if (j.linked)
         return;
@@ -450,7 +469,10 @@ void AbleAecProcessor::runJob (HopJob& j) noexcept
     if (core.getNumRefs() != j.numRefs) core.setActiveRefs (j.numRefs);
     if (j.resetFilter) core.resetFilter();
     core.setSettings (j.settings);
-    core.processBlock (j.refs, j.mic, j.out);
+    if (split)
+        core.beginBlock (j.refs, j.mic, j.out); // the rest is spread over the next host blocks
+    else
+        core.processBlock (j.refs, j.mic, j.out);
 
     j.erleDb = core.getErleDb();
     j.echoDelayMs = core.getEchoDelayMs();
@@ -555,7 +577,7 @@ void AbleAecProcessor::hopEnd (int ch) noexcept
         else
         {
             fillJob (false);
-            runJob (j);
+            runJob (j, true);
             haveResult = true;
             if (ch == 0) publishMeters (j);
         }
