@@ -79,10 +79,10 @@ private:
 
     Knob filterLen, step, refDelay, resAmount, resFloor;
 
-    juce::ToggleButton freezeButton, offButton, autoButton;
+    juce::ToggleButton freezeButton, offButton, autoButton, smoothButton;
     juce::ComboBox modeBox, latencyBox, refModeBox, langBox, presetBox;
     juce::TextButton resetButton, guideButton, savePresetButton, deletePresetButton, midiButton, keysButton;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> freezeAtt, offAtt, autoAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> freezeAtt, offAtt, autoAtt, smoothAtt;
     bool autoShown = false;
     void setAutoKnobs (bool on);
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAtt, latencyAtt, refModeAtt;

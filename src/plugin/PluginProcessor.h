@@ -8,6 +8,7 @@
 
 #include <array>
 #include <atomic>
+#include <memory>
 #include <vector>
 
 class AbleAecProcessor final : public juce::AudioProcessor, private juce::AsyncUpdater
@@ -19,10 +20,10 @@ public:
     static constexpr float kMaxRefDelayMs = 500.0f;
 
     AbleAecProcessor();
-    ~AbleAecProcessor() override = default;
+    ~AbleAecProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
+    void releaseResources() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
@@ -103,20 +104,69 @@ private:
     void handleMidi (const juce::MidiBuffer& midi) noexcept;
     void applyInputRouting (juce::AudioBuffer<float>& buffer) noexcept;
     ableaec::AecSettings readSettings() const noexcept;
-    void switchLatencyMode (int mode) noexcept;
-    void runBlock (int numMic) noexcept;
+    void reconfigure (int mode, bool smooth) noexcept;
 
     // [latency mode][mic channel], all prepared up front so switching never allocates
     std::array<std::array<ableaec::AecCore, kMaxChannels>, kNumLatencyModes> cores;
     int activeMode = 0;
-    int B = 512;               // block size of the active mode
+    int B = 512;               // block size (hop) of the active mode
     int activeRefs = 2;
-    bool channelsLinked = true; // mic L == R: process once, copy
+    bool smoothActive = false; // CPU smoothing: hops run on the worker thread, one hop more latency
 
-    // block FIFOs (sized for the largest block)
-    std::array<std::vector<float>, kMaxChannels> micIn, outFifo;
-    std::array<std::vector<float>, ableaec::AecCore::kMaxRefs> refIn;
-    int fifoPos = 0;
+    // One hop of one mic channel for AecCore::processBlock: the commands to apply first, the
+    // input, and the result. Every call into a core goes through a job, so the same sequence of
+    // calls happens whether the job runs inline or on the worker thread (deterministic output).
+    struct HopJob
+    {
+        enum State : int { idle = 0, pending, running, done };
+        std::atomic<int> state { idle }; // handoff between the audio thread and the worker
+
+        // commands and input (written by the audio thread before 'pending')
+        ableaec::AecCore* core = nullptr;
+        ableaec::AecSettings settings;
+        int numRefs = 1;
+        bool fullReset = false, resetFilter = false;
+        bool linked = false; // channel 1 only: L == R, nothing to process, output = channel 0
+        const float* mic = nullptr;
+        const float* refs[ableaec::AecCore::kMaxRefs] {};
+        float* out = nullptr;
+        // the job's own buffers (smoothing: the audio thread swaps its FIFOs with them)
+        std::vector<float> micBuf, outBuf;
+        std::array<std::vector<float>, ableaec::AecCore::kMaxRefs> refBuf;
+
+        // meter snapshot taken right after processing (by whoever ran the job)
+        float erleDb = 0, echoDelayMs = 0, leakage = 1, effFilterMs = 250, effRes = 0.2f, effFloorDb = -18;
+        bool converged = false, echoPresent = false;
+    };
+    static void runJob (HopJob& job) noexcept;
+
+    // Per mic channel: block FIFOs and the job slot. Channel 1's hop boundary sits half a hop
+    // after channel 0's, so two different mic channels never process in the same host block.
+    // The latency stays the same for both channels: every sample still spends one hop in the
+    // FIFO and one hop inside AecCore (plus one hop on the worker with smoothing), wherever
+    // the hop boundary is.
+    struct MicPipe
+    {
+        std::vector<float> micIn, outFifo;
+        std::array<std::vector<float>, ableaec::AecCore::kMaxRefs> refIn;
+        int pos = 0;
+        bool pendingFullReset = true, pendingResetFilter = false;
+        bool linked = true, differs = false; // channel 1: last hop had L == R / this hop has L != R
+        bool outFromCh0 = false;             // channel 1: the hop now playing copies channel 0's output
+        bool inFlight = false;               // smoothing: the slot holds the previous hop's job
+        bool stale = false;                  // the slot holds a job whose result is no longer wanted
+        HopJob job;
+    };
+    std::array<MicPipe, kMaxChannels> pipes;
+    void hopEnd (int ch) noexcept;
+    bool waitForJob (HopJob& job) noexcept;
+    void publishMeters (const HopJob& job) noexcept;
+    ableaec::AecSettings blockSettings;
+    juce::int64 spinLimitTicks = 0;
+
+    class Worker;
+    std::unique_ptr<Worker> worker;
+    void stopWorker();
 
     // reference delay lines
     std::array<std::vector<float>, ableaec::AecCore::kMaxRefs> refDelayLine;
@@ -139,6 +189,7 @@ private:
     std::atomic<float>* pAuto = nullptr;
     std::atomic<float>* pLatency = nullptr;
     std::atomic<float>* pRefMode = nullptr;
+    std::atomic<float>* pSmooth = nullptr;
 
     struct UserPreset { juce::String name; juce::File file; };
     juce::Array<UserPreset> userPresets;

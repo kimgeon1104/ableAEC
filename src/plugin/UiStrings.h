@@ -38,6 +38,7 @@ enum class Str
     keysButton, keysTitle, tipKeys,
     appAudioSettings, appInputs, appRoute4, appRoute2, appAutostart, appTrayNote, trayOpen, trayQuit,
     tipAppInputs, tipAutostart,
+    smoothing, tipSmooth,
     count
 };
 
@@ -179,6 +180,13 @@ inline const Entry& entry (Str s)
           "for the speaker signal.",
           "마이크와 스피커 신호(참조)가 들어오는 입력 채널입니다. 스피커 신호는 오디오 인터페이스의 루프백 입력이나 가상 오디오 케이블로 넣으세요." },
         { "Start AbleAEC hidden in the tray when you log in.", "로그인하면 AbleAEC를 트레이에 숨긴 채로 시작합니다." },
+        { "CPU smoothing", "CPU 분산" },
+        { "Spreads the CPU load evenly so it does not peak in single buffers (dropouts at small buffer sizes such as 64-128 "
+          "samples): each block is processed on a separate thread while the next one is being collected. Adds one block of "
+          "latency (Quality +512 samples, ~11 ms; Low +256, ~5 ms); the average CPU stays about the same. Changing it resets the filter.",
+          "CPU 부하를 고르게 나눠 한 버퍼에 몰리지 않게 합니다(64-128 샘플처럼 작은 버퍼에서 소리가 끊길 때). "
+          "블록 처리를 별도 스레드에서 다음 블록을 모으는 동안 합니다. 지연이 한 블록 늘어납니다"
+          "(품질 우선 +512 샘플, 약 11 ms / 저지연 +256 샘플, 약 5 ms). 평균 CPU는 거의 같습니다. 바꾸면 필터가 초기화됩니다." },
     };
     static_assert (sizeof (table) / sizeof (table[0]) == (size_t) Str::count, "missing UI string");
     return table[(size_t) s];
@@ -215,7 +223,7 @@ inline juce::String guide (Lang l)
             "- 마이크나 스피커 위치를 크게 바꾸면 '필터 초기화'를 누르세요.\n"
             "\n"
             "# 조절기: 역할과 비용\n"
-            "CPU는 마이크 채널당, 기본 설정(품질 우선, 스테레오, 250 ms) 약 8 % 기준입니다. 지연이 바뀌는 것은 지연 모드뿐입니다.\n"
+            "CPU는 마이크 채널당, 기본 설정(품질 우선, 스테레오, 250 ms) 약 8 % 기준입니다. 지연이 바뀌는 것은 지연 모드와 CPU 분산뿐입니다.\n"
             "- 필터 길이 (기본 250 ms): 지울 수 있는 에코의 길이. 넓거나 울리는 방은 300-500 ms. "
             "비용: 길수록 CPU 증가(100 ms 약 7 %, 500 ms 약 10 %)와 처음 학습이 조금 느려짐. 짧으면 울림 끝부분이 남음. 지연 변화 없음.\n"
             "- 학습 속도 (기본 50 %): 높이면 빨리 배우지만 노래할 때 흔들림이 커지고, 낮추면 안정적이지만 느리게 배움. CPU, 지연 변화 없음.\n"
@@ -233,6 +241,11 @@ inline juce::String guide (Lang l)
             "비용: 지연 변화 없음, CPU는 필터가 늘어난 만큼만 늘어남. 스피커 소리가 8초 이상 나온 뒤부터 길이를 바꿉니다. "
             "울리는 방에서 효과가 크고(테스트 +8 dB), 보통 방에서는 수동과 거의 같습니다.\n"
             "- AEC 끄기: 원본 그대로 출력(지연은 같음). 필터 초기화: 학습 내용 삭제, 다시 배우는 동안(수 초) 에코가 남음.\n"
+            "- CPU 분산 (기본 꺼짐): 계산은 약 11 ms(저지연 5 ms)마다 한 번에 몰려서 일어납니다. 버퍼가 작으면(64-128 샘플) 그 버퍼 하나가 "
+            "시간을 넘겨 소리가 끊길 수 있습니다. 켜면 계산을 별도 스레드에서 다음 블록을 모으는 동안 하므로 버퍼마다 CPU가 고르게 나뉩니다. "
+            "비용: 지연이 한 블록 늘어남(품질 우선 1536 샘플 약 32 ms, 저지연 768 샘플 약 16 ms), 평균 CPU는 거의 같음, 바꾸면 필터 초기화. "
+            "버퍼가 256 샘플 이상이고 끊김이 없으면 꺼 두세요. 프리셋에는 들어가지 않습니다.\n"
+            "- 스테레오 마이크(L과 R이 다름)는 두 채널의 계산을 반 블록씩 엇갈려 실행해서 한 버퍼에 몰리지 않습니다(지연 변화 없음).\n"
             "\n"
             "# GPU를 쓰나요?\n"
             "아니요. 여기서 '학습'은 딥러닝 학습이 아니라, 매 순간 방의 반향을 따라가는 작은 계산(적응 필터)입니다. "
@@ -242,12 +255,12 @@ inline juce::String guide (Lang l)
             "- 위쪽 프리셋 목록에서 고릅니다. 기본 프리셋: 기본값, 노래(목소리 보호, 자동 켜짐), 대화·통화(억제 강하게), "
             "방송·스트리밍, 울리는 방(긴 필터), 저지연 모니터링, 최대 제거.\n"
             "- 저장: 지금 설정을 내 프리셋으로 저장합니다. 삭제: 선택한 내 프리셋을 지웁니다.\n"
-            "- 언어와 MIDI 설정은 프리셋에 포함되지 않습니다. 에이블톤에서는 기본 프리셋이 프로그램 목록에도 나옵니다.\n"
+            "- 언어, MIDI 설정, CPU 분산은 프리셋에 포함되지 않습니다. 에이블톤에서는 기본 프리셋이 프로그램 목록에도 나옵니다.\n"
             "\n"
             "# MIDI 제어\n"
             "- MIDI 버튼을 누르면 어떤 CC가 무엇을 움직이는지 보이고, 학습 버튼으로 바꿀 수 있습니다.\n"
             "- 기본 배정: CC20 필터 길이, CC21 학습 속도, CC22 참조 지연, CC23 잔여 억제, CC24 억제 한계, CC25 자동, CC26 학습 멈춤, "
-            "CC27 AEC 끄기, CC28 필터 초기화, CC29 출력, CC30 지연 모드, CC31 참조, CC32 다음 프리셋, CC33 이전 프리셋.\n"
+            "CC27 AEC 끄기, CC28 필터 초기화, CC29 출력, CC30 지연 모드, CC31 참조, CC32 다음 프리셋, CC33 이전 프리셋, CC34 CPU 분산.\n"
             "- 프로그램 체인지 n은 n+1번째 프리셋을 불러옵니다.\n"
             "- 에이블톤에서는 MIDI 트랙의 MIDI To를 이 플러그인으로 지정하세요. 앱에서는 오디오 설정에서 MIDI 입력 장치를 켭니다.\n"
             "\n"
@@ -271,7 +284,8 @@ inline juce::String guide (Lang l)
             "- 에코 감쇄가 계속 낮음: 지연 모드가 품질 우선인지, 참조가 스테레오인지 확인하고 필터 길이를 늘려 보세요.\n"
             "- 목소리가 뭉개짐: 잔여 억제를 낮추거나 억제 한계를 -12 dB 정도로 올리세요.\n"
             "- 반주가 조금 남음: 잔여 억제를 올리세요. 스피커 볼륨이 너무 커서 소리가 찌그러지면 볼륨을 낮추세요.\n"
-            "- 모니터링이 늦게 들림: 오디오 인터페이스의 다이렉트 모니터링을 쓰거나 저지연 모드를 쓰세요.\n");
+            "- 모니터링이 늦게 들림: 오디오 인터페이스의 다이렉트 모니터링을 쓰거나 저지연 모드를 쓰세요. CPU 분산이 켜져 있으면 끄세요.\n"
+            "- 작은 버퍼에서 소리가 툭툭 끊김: CPU 분산을 켜거나 오디오 버퍼를 256 샘플 이상으로 늘리세요.\n");
 
     return juce::String::fromUTF8 (
         "# What this plugin does\n"
@@ -295,7 +309,7 @@ inline juce::String guide (Lang l)
         "- After moving the mic or speakers a lot, press Reset Filter.\n"
         "\n"
         "# Controls: what they do and what they cost\n"
-        "CPU is per mic channel; the default (Quality, Stereo, 250 ms) uses about 8 %. Only Latency changes the plugin's latency.\n"
+        "CPU is per mic channel; the default (Quality, Stereo, 250 ms) uses about 8 %. Only Latency and CPU smoothing change the plugin's latency.\n"
         "- Filter Length (250 ms): how long an echo can be removed; 300-500 ms in large or echoey rooms. "
         "Cost: longer uses more CPU (100 ms about 7 %, 500 ms about 10 %) and learns a little slower at first. Too short leaves the end of the reverb. No latency change.\n"
         "- Adapt Speed (50 %): higher learns faster but wobbles more while you sing; lower is steadier but slower. No CPU or latency change.\n"
@@ -314,6 +328,11 @@ inline juce::String guide (Lang l)
         "only grows with the filter. Length changes start after 8 s of speaker sound. Biggest gain in echoey rooms (+8 dB in tests); in "
         "ordinary rooms about the same as manual.\n"
         "- AEC Off passes the mic through (same latency). Reset Filter forgets what was learned; the echo comes back for a few seconds while it re-learns.\n"
+        "- CPU smoothing (off): the work happens in one go every ~11 ms (5 ms in Low). With small buffers (64-128 samples) that one buffer can run "
+        "out of time and the sound drops out. On, the work runs on a separate thread while the next block is collected, so every buffer gets an "
+        "even share. Cost: one block more latency (Quality 1536 samples, ~32 ms; Low 768, ~16 ms), about the same average CPU, changing it resets "
+        "the filter. Leave it off at 256 samples or more if there are no dropouts. It is not part of presets.\n"
+        "- A stereo mic (L and R differ) processes its two channels half a block apart, so they never land in the same buffer (no latency change).\n"
         "\n"
         "# Does it use the GPU?\n"
         "No. 'Learning' here is not deep-learning training but a small calculation (an adaptive filter) that follows the room's echo moment by moment. "
@@ -323,12 +342,12 @@ inline juce::String guide (Lang l)
         "- Pick one from the preset list at the top. Built-in: Default, Singing (protects the voice, Auto on), Talk/call "
         "(stronger suppression), Streaming, Echoey room (long filter), Low-latency monitoring, Maximum removal.\n"
         "- Save stores the current settings as your own preset; Delete removes the selected one of your own.\n"
-        "- Language and MIDI settings are not part of a preset. In Ableton the built-in presets also appear as programs.\n"
+        "- Language, MIDI settings and CPU smoothing are not part of a preset. In Ableton the built-in presets also appear as programs.\n"
         "\n"
         "# MIDI control\n"
         "- The MIDI button shows which CC moves what; Learn changes it.\n"
         "- Default: CC20 Filter Length, CC21 Adapt Speed, CC22 Ref Delay, CC23 Residual Supp., CC24 Supp. Floor, CC25 Auto, "
-        "CC26 Freeze, CC27 AEC Off, CC28 Reset Filter, CC29 Output, CC30 Latency mode, CC31 Reference, CC32 next preset, CC33 previous preset.\n"
+        "CC26 Freeze, CC27 AEC Off, CC28 Reset Filter, CC29 Output, CC30 Latency mode, CC31 Reference, CC32 next preset, CC33 previous preset, CC34 CPU smoothing.\n"
         "- Program Change n loads preset n+1.\n"
         "- In Ableton, set a MIDI track's MIDI To to this plugin. In the app, enable the MIDI input in Audio settings.\n"
         "\n"
@@ -353,7 +372,8 @@ inline juce::String guide (Lang l)
         "- Echo reduction stays low: check Latency is Quality and Reference is Stereo, try a longer Filter Length.\n"
         "- Voice sounds smeared: lower Residual Supp. or raise Supp. Floor to about -12 dB.\n"
         "- A little backing track remains: raise Residual Supp. Turn the speakers down if they distort.\n"
-        "- Monitoring feels late: use your interface's direct monitoring, or the Low latency mode.\n");
+        "- Monitoring feels late: use your interface's direct monitoring, or the Low latency mode. Turn CPU smoothing off if it is on.\n"
+        "- Crackles or dropouts at small buffer sizes: turn CPU smoothing on, or raise the audio buffer to 256 samples or more.\n");
 }
 // Keyboard shortcuts of the app (same "# " / "- " format as the guide).
 inline juce::String shortcuts (Lang l)
