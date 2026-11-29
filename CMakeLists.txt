@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AbleAEC VERSION 0.1.1 LANGUAGES C CXX)
+project(AbleAEC VERSION 0.1.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,6 +27,16 @@ if(ABLEAEC_BUILD_TESTS)
     add_executable(aec_sim_test tests/AecSimTest.cpp)
     target_link_libraries(aec_sim_test PRIVATE ableaec_dsp)
     add_test(NAME aec_sim_test COMMAND aec_sim_test)
+
+    # FFT accuracy vs. reference DFT / original implementation, plus old-vs-new micro-benchmark
+    add_executable(fft_test tests/FftTest.cpp)
+    target_include_directories(fft_test PRIVATE src/dsp)
+    add_test(NAME fft_test COMMAND fft_test --no-bench)
+    # same test on the scalar (no SSE / NEON) code path
+    add_executable(fft_test_scalar tests/FftTest.cpp)
+    target_include_directories(fft_test_scalar PRIVATE src/dsp)
+    target_compile_definitions(fft_test_scalar PRIVATE ABLEAEC_FFT_NO_SIMD=1)
+    add_test(NAME fft_test_scalar COMMAND fft_test_scalar --no-bench)
 endif()
 
 # ------------------------------------------------------------------ plugin

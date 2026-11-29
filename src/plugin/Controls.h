@@ -16,6 +16,7 @@ enum class Target : int
     autoMode, freeze, aecOff, reset,
     mode, latency, refMode,
     presetNext, presetPrev,
+    smooth, // appended: saved MIDI maps index targets by number
     count
 };
 
@@ -46,6 +47,7 @@ inline const TargetInfo& info (Target t)
         { "refMode", Kind::choice, ui::Str::ctlRef, 31 },
         { nullptr, Kind::trigger, ui::Str::ctlPresetNext, 32 },
         { nullptr, Kind::trigger, ui::Str::ctlPresetPrev, 33 },
+        { "smooth", Kind::toggle, ui::Str::smoothing, 34 },
     };
     static_assert (sizeof (table) / sizeof (table[0]) == (size_t) Target::count, "missing control target");
     return table[(size_t) t];
@@ -78,7 +80,8 @@ inline const std::array<FactoryPreset, 7>& factoryPresets()
     return presets;
 }
 
-// parameters a preset stores (everything the user tunes)
+// parameters a preset stores (everything the user tunes). CPU Smoothing is left out on purpose:
+// whether it is needed depends on the computer and the buffer size, not on the sound.
 inline const std::array<const char*, 11>& presetParamIds()
 {
     static const std::array<const char*, 11> ids { "filterLen", "step", "refDelay", "resAmount", "resFloor",

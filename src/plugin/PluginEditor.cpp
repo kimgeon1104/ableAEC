@@ -33,7 +33,7 @@ AbleAecEditor::AbleAecEditor (AbleAecProcessor& p)
     setupKnob (resAmount, "resAmount");
     setupKnob (resFloor, "resFloor");
 
-    for (auto* b : { &freezeButton, &offButton, &autoButton })
+    for (auto* b : { &freezeButton, &offButton, &autoButton, &smoothButton })
     {
         b->setColour (juce::ToggleButton::textColourId, kText);
         b->setColour (juce::ToggleButton::tickColourId, kAccent);
@@ -42,6 +42,7 @@ AbleAecEditor::AbleAecEditor (AbleAecProcessor& p)
     freezeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "freeze", freezeButton);
     offAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "aecOff", offButton);
     autoAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "auto", autoButton);
+    smoothAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "smooth", smoothButton);
     autoButton.setColour (juce::ToggleButton::tickColourId, kGood);
 
     auto setupBox = [this] (juce::ComboBox& box, const juce::String& paramId,
@@ -152,6 +153,8 @@ void AbleAecEditor::applyLanguage()
     offButton.setTooltip (t (Str::tipAecOff));
     autoButton.setButtonText (t (Str::autoMode));
     autoButton.setTooltip (t (Str::tipAuto));
+    smoothButton.setButtonText (t (Str::smoothing));
+    smoothButton.setTooltip (t (Str::tipSmooth));
     resetButton.setButtonText (t (Str::resetFilter));
     resetButton.setTooltip (t (Str::tipReset));
     guideButton.setButtonText (t (Str::guide));
@@ -368,6 +371,7 @@ void AbleAecEditor::resized()
     freezeButton.setBounds (controls2.removeFromLeft (110));
     offButton.setBounds (controls2.removeFromLeft (110));
     autoButton.setBounds (controls2.removeFromLeft (100));
+    smoothButton.setBounds (controls2.removeFromLeft (150));
     resetButton.setBounds (controls2.removeFromRight (120));
 
     r.removeFromTop (10);

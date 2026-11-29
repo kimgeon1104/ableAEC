@@ -18,16 +18,25 @@
 //   --auto           let the plugin choose filter length and residual suppression (Auto mode)
 //   --block <n>      explicit hop size (power of two), overrides --latency (for experiments)
 //   --partition <n>  explicit filter partition size (power of two, >= hop), overrides --latency
+//   --split <n>      use beginBlock() and only n continueBlock() steps per hop, the rest is finished by
+//                    the next beginBlock() (checks that spreading the work does not change the result)
+//   --host-block <n> emulate a host with n-sample blocks that spreads the deferred part of each hop
+//                    evenly over the host blocks of the hop (with --timing: time per host block)
+//   --timing         print the processing time per hop (avg / p99 / max, microseconds of thread CPU
+//                    time where available, so other load on the machine does not count)
 //
 // Both files must share the sample rate. Supports PCM 16/24/32-bit and 32-bit float WAV.
 
 #include "AecCore.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -99,6 +108,17 @@ bool readWav (const std::string& path, Wav& w)
     return true;
 }
 
+double cpuUs()
+{
+#if defined(CLOCK_THREAD_CPUTIME_ID)
+    timespec ts {};
+    clock_gettime (CLOCK_THREAD_CPUTIME_ID, &ts);
+    return (double) ts.tv_sec * 1.0e6 + (double) ts.tv_nsec * 1.0e-3;
+#else
+    return std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now().time_since_epoch()).count();
+#endif
+}
+
 bool writeWav (const std::string& path, const std::vector<float>& x, int sampleRate)
 {
     std::ofstream f (path, std::ios::binary);
@@ -125,8 +145,8 @@ int main (int argc, char** argv)
     }
     ableaec::AecSettings s;
     float refDelayMs = 0.0f;
-    bool lowLatency = false, monoRef = false;
-    int blockOverride = 0, partitionOverride = 0;
+    bool lowLatency = false, monoRef = false, timing = false;
+    int blockOverride = 0, partitionOverride = 0, splitSteps = -1, hostBlock = 0;
     for (int i = 4; i < argc; i += 2)
     {
         const std::string k = argv[i];
@@ -139,8 +159,11 @@ int main (int argc, char** argv)
         else if (k == "--latency") lowLatency = std::string (v) == "low";
         else if (k == "--block") blockOverride = std::atoi (v);
         else if (k == "--partition") partitionOverride = std::atoi (v);
+        else if (k == "--split") splitSteps = std::atoi (v);
+        else if (k == "--host-block") hostBlock = std::atoi (v);
         else if (k == "--monoref") { monoRef = true; --i; }
         else if (k == "--auto") { s.autoTune = true; --i; }
+        else if (k == "--timing") { timing = true; --i; }
         else if (k == "--mode")
         {
             const std::string m = v;
@@ -190,12 +213,64 @@ int main (int argc, char** argv)
         }
     }
 
+    // --host-block: emulate a host that calls the plugin with smaller blocks and spreads the deferred
+    // part of each hop evenly over the host blocks until the next hop (beginBlock + continueBlock)
+    const int blocksPerHop = hostBlock > 0 ? std::max (1, B / hostBlock) : 1;
+    std::vector<double> hopUs, blockUs;
+    hopUs.reserve (padded / (size_t) B + 1);
+    blockUs.reserve ((padded / (size_t) B + 1) * (size_t) blocksPerHop);
     for (size_t i = 0; i + (size_t) B <= padded; i += (size_t) B)
     {
         const float* refs[2] = { &r[0][i], &r[(size_t) numRefs - 1][i] };
-        aec.processBlock (refs, &m[i], &out[i]);
+        const double t0 = timing ? cpuUs() : 0.0;
+        if (hostBlock > 0)
+        {
+            double tb = t0;
+            for (int j = 0; j < blocksPerHop; ++j)
+            {
+                if (j == 0)
+                    aec.beginBlock (refs, &m[i], &out[i]); // the deferred steps go to the following host blocks
+                else
+                {
+                    aec.continueBlock (aec.getDeferredWork() / (float) (blocksPerHop - j));
+                }
+                if (j == blocksPerHop - 1) aec.finishBlock();
+                if (timing)
+                {
+                    const double t = cpuUs();
+                    blockUs.push_back (t - tb);
+                    tb = t;
+                }
+            }
+        }
+        else if (splitSteps >= 0)
+        {
+            aec.beginBlock (refs, &m[i], &out[i]);
+            for (int n = 0; n < splitSteps && aec.continueBlock(); ++n) {}
+        }
+        else
+            aec.processBlock (refs, &m[i], &out[i]);
+        if (timing)
+            hopUs.push_back (cpuUs() - t0);
+    }
+    auto report = [] (const char* what, const std::vector<double>& v)
+    {
+        if (v.empty()) return;
+        double sum = 0.0;
+        for (double x : v) sum += x;
+        std::vector<double> sorted (v);
+        std::sort (sorted.begin(), sorted.end());
+        std::printf ("timing %s: %zu | avg %.1f us | p50 %.1f us | p99 %.1f us | p99.9 %.1f us | max %.1f us\n", what, v.size(),
+                     sum / (double) v.size(), sorted[sorted.size() / 2], sorted[(size_t) (0.99 * (double) (sorted.size() - 1))],
+                     sorted[(size_t) (0.999 * (double) (sorted.size() - 1))], sorted.back());
+    };
+    if (timing)
+    {
+        report ("per hop", hopUs);
+        report ("per host block (deferred work spread)", blockUs);
     }
 
+    aec.finishBlock();
     std::vector<float> aligned (out.begin() + B, out.begin() + B + (long) n); // remove algorithmic latency
     if (! writeWav (argv[3], aligned, mic.sampleRate)) { std::fprintf (stderr, "cannot write %s\n", argv[3]); return 1; }
 
