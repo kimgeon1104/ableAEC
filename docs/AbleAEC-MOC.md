@@ -16,7 +16,7 @@ tags: [moc]
 ## 개발
 
 - [[build|빌드 및 설치]] — Linux / Windows / macOS 빌드, 테스트, 설치 경로, [[build#CPU 벤치마크 (`--bench`)|CPU 벤치마크]]
-- [[dsp-design|DSP 설계]] — 칼만 적응 필터, 스테레오 참조, 2-경로 구조, 잔여 에코 억제, 지연 점프 추종, 지연 구조, [[dsp-design#무엇이 빨라졌나 (v0.1.1 → 다음 버전)|CPU 최적화]]
+- [[dsp-design|DSP 설계]] — 칼만 적응 필터, 스테레오 참조, 2-경로 구조, 잔여 에코 억제, 지연 점프 추종, 지연 구조, [[dsp-design#무엇이 빨라졌나 (v0.1.1 → v0.1.2)|CPU 최적화]]
 - [[realistic-test|실환경 시뮬레이션 테스트]] — 음악·백색잡음·말소리 × 조건 19개 시나리오, 통화 앱 테스트, 들어볼 수 있는 결과 오디오
 
 ## 코드 위치
@@ -24,7 +24,7 @@ tags: [moc]
 | 모듈 | 경로 | 관련 문서 |
 | --- | --- | --- |
 | AEC 코어 | `src/dsp/AecCore.h`, `src/dsp/AecCore.cpp` | [[dsp-design]] |
-| FFT | `src/dsp/Fft.h`, `src/dsp/third_party/pffft/` | [[dsp-design#무엇이 빨라졌나 (v0.1.1 → 다음 버전)]] |
+| FFT | `src/dsp/Fft.h`, `src/dsp/third_party/pffft/` | [[dsp-design#무엇이 빨라졌나 (v0.1.1 → v0.1.2)]] |
 | 플러그인 프로세서 | `src/plugin/PluginProcessor.*` | [[ableton-setup]], [[dsp-design#지연(latency) 구조]] |
 | 에디터(UI) | `src/plugin/PluginEditor.*` | [[user-manual#5. 화면 구성]] |
 | UI 문구 (한/영), 설명서 내용 | `src/plugin/UiStrings.h` | [[user-manual]] |
