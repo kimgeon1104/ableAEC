@@ -6,12 +6,13 @@ tags: [moc]
 
 # AbleAEC 문서 목차
 
-[[README|AbleAEC]] 플러그인 관련 문서 모음입니다.
+[[README|AbleAEC]] 와 [[ablevoice|AbleVoice]] 플러그인 관련 문서 모음입니다.
 
 ## 사용
 
 - [[user-manual|사용 설명서]] — 설치, 연결, 조절기별 역할과 비용(CPU·지연), 통화 앱(디스코드) 사용, GPU 관련 질문, 화면 읽기, 문제 해결 (플러그인 안 설명서와 같은 내용)
 - [[ableton-setup|Ableton Live 설정 가이드]] — 마이크 트랙 삽입, 사이드체인 연결, 파라미터, 문제 해결
+- [[ablevoice|AbleVoice (내 목소리 필터)]] — AbleAEC 뒤에 넣는 두 번째 플러그인: 내 목소리를 스스로 배워 다른 소리를 줄임, 학습 켜기/끄기, 동작 원리, 테스트 결과
 
 ## 개발
 
@@ -29,5 +30,8 @@ tags: [moc]
 | 에디터(UI) | `src/plugin/PluginEditor.*` | [[user-manual#5. 화면 구성]] |
 | UI 문구 (한/영), 설명서 내용 | `src/plugin/UiStrings.h` | [[user-manual]] |
 | UI 글꼴 | `resources/fonts/`, `tools/make_ui_font.py` | [[build#UI 글꼴]] |
-| 테스트 | `tests/` | [[build#테스트]], [[realistic-test]] |
+| AbleVoice 코어 | `src/dsp/VoiceCore.h`, `src/dsp/VoiceCore.cpp` | [[ablevoice#5. 동작 원리]] |
+| AbleVoice 플러그인 (프로세서, 화면, 문구) | `src/voice/` | [[ablevoice]] |
+| 테스트 | `tests/` | [[build#테스트]], [[realistic-test]], [[ablevoice#6. 테스트 결과 (시뮬레이션)]] |
 | 오프라인 WAV 처리 | `tools/aec_wav.cpp` | [[realistic-test#내 녹음으로 확인하기 (`aec_wav`)]] |
+| AbleVoice 오프라인 처리 | `tools/voice_wav.cpp` | [[ablevoice]] |

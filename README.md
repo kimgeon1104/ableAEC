@@ -40,6 +40,17 @@ flowchart LR
 - Latency 모드: Quality(약 21 ms, 기본) / Low(약 11 ms) — 호스트에 보고되므로 Live가 자동 보정
 - 음악(팝·피아노·EDM)·백색잡음·말소리 × 다양한 조건 17개 시나리오로 검증 ([[docs/realistic-test|결과와 들어볼 수 있는 오디오]])
 
+## AbleVoice (내 목소리 필터)
+
+같은 저장소의 두 번째 플러그인입니다. AbleAEC **뒤에** 넣으면, AbleAEC를 거친 마이크 소리(대부분 내 목소리)로 **내 목소리를 스스로 배워서**, 내 목소리가 아닌 소리를 줄입니다.
+- **효과:** 통화에서 내가 말하지 않을 때 새는 상대 목소리, 방 안 다른 사람 말소리를 시뮬레이션 기준 10 dB 안팎 줄입니다.
+- **학습:** 켜고 끌 수 있습니다. 다 배우면 스스로 멈추고, 마이크나 방이 바뀌면 스스로 다시 배웁니다. 끄면 배운 목소리가 고정됩니다.
+- **비용:** CPU 약 0.5 %, 지연은 "미리 듣기"만큼(기본 100 ms, 0으로 하면 지연 없음).
+
+![[docs/ablevoice-ui-ko.png]]
+
+자세한 내용: [[docs/ablevoice|AbleVoice 문서]]
+
 ## 빠른 시작
 
 1. [[docs/build|빌드 가이드]]대로 빌드하거나, GitHub Actions 빌드 결과물(`AbleAEC-windows`, `AbleAEC-macos`)을 내려받습니다.
@@ -49,6 +60,7 @@ flowchart LR
 ## 문서
 
 - [[docs/user-manual|사용 설명서]]
+- [[docs/ablevoice|AbleVoice (내 목소리 필터)]]
 - [[docs/AbleAEC-MOC|문서 목차 (MOC)]]
 - [[docs/ableton-setup|Ableton Live 설정 가이드]]
 - [[docs/build|빌드 및 설치]]
@@ -68,11 +80,12 @@ flowchart LR
 ## 저장소 구조
 
 ```
-src/dsp/        AEC 알고리즘 코어 (JUCE 의존성 없음, FFT는 third_party/pffft)
+src/dsp/        AEC 코어, AbleVoice 코어(VoiceCore) (JUCE 의존성 없음, FFT는 third_party/pffft)
+src/voice/      AbleVoice 플러그인 (내 목소리 필터: 프로세서, 화면, 한/영 문구)
 src/plugin/     JUCE 플러그인 래퍼 (사이드체인 버스, 파라미터, UI, 프리셋·MIDI Controls.h, 한/영 문구 UiStrings.h)
 src/app/        독립 실행 앱 (트레이, 자동 실행, 입력 배치)
 resources/      UI 글꼴 (나눔고딕 서브셋, OFL)
-tools/          aec_wav: WAV 파일 오프라인 AEC 처리 도구, make_ui_font.py: UI 글꼴 생성
+tools/          aec_wav: WAV 파일 오프라인 AEC 처리 도구, voice_wav: AbleVoice 오프라인 처리, make_ui_font.py: UI 글꼴 생성
 tests/          오프라인 시뮬레이션 테스트, VST3 호스팅 종단 테스트, 실환경(보컬+반주) 테스트
 docs/           문서
 ```
