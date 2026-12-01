@@ -48,7 +48,7 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: UI font coverage + realistic AEC tests
+      - name: UI font coverage + realistic AEC / AbleVoice tests
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y espeak-ng
@@ -56,6 +56,7 @@ jobs:
           python3 tools/make_ui_font.py --check
           python3 tests/realistic/run_realistic.py --check build/aec_wav build/realistic
           python3 tests/realistic/run_voicechat.py --check build/aec_wav build/voicechat
+          python3 tests/realistic/run_voice.py --check --lookahead 100 build/voice_wav build/voice
           python3 tests/realistic/run_realistic.py --check --only music_pop__stereo,music_pop__no_echo,speech_mono__no_echo,music_pop__weak_echo build/aec_wav build/realistic_auto --auto
 
       - name: Collect plugin
@@ -64,6 +65,8 @@ jobs:
           mkdir -p dist
           cp -R build/AbleAEC_artefacts/Release/VST3/AbleAEC.vst3 dist/
           if [ -d build/AbleAEC_artefacts/Release/AU ]; then cp -R build/AbleAEC_artefacts/Release/AU/AbleAEC.component dist/; fi
+          cp -R build/AbleVoice_artefacts/Release/VST3/AbleVoice.vst3 dist/
+          if [ -d build/AbleVoice_artefacts/Release/AU ]; then cp -R build/AbleVoice_artefacts/Release/AU/AbleVoice.component dist/; fi
           mkdir -p dist/App
           cp -R build/AbleAEC_artefacts/Release/Standalone/. dist/App/
           mkdir -p dist/licenses

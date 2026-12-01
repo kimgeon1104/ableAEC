@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AbleAEC VERSION 0.1.2 LANGUAGES C CXX)
+project(AbleAEC VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,13 +14,17 @@ option(ABLEAEC_BUILD_TESTS "Build the DSP simulation test" ON)
 set(JUCE_DIR "" CACHE PATH "Path to an existing JUCE checkout (empty = download JUCE 8.0.4)")
 
 # ------------------------------------------------------------------ DSP core (no dependencies)
-add_library(ableaec_dsp STATIC src/dsp/AecCore.cpp)
+add_library(ableaec_dsp STATIC src/dsp/AecCore.cpp src/dsp/VoiceCore.cpp)
 target_include_directories(ableaec_dsp PUBLIC src/dsp)
 set_target_properties(ableaec_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # offline WAV processor (also handy for checking your own recordings)
 add_executable(aec_wav tools/aec_wav.cpp)
 target_link_libraries(aec_wav PRIVATE ableaec_dsp)
+
+# AbleVoice (own-voice gate) offline
+add_executable(voice_wav tools/voice_wav.cpp)
+target_link_libraries(voice_wav PRIVATE ableaec_dsp)
 
 if(ABLEAEC_BUILD_TESTS)
     enable_testing()
@@ -105,6 +109,48 @@ if(ABLEAEC_BUILD_PLUGIN)
             juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
 
+    # ---------------------------------------------------------------- AbleVoice (own-voice filter)
+    set(ABLEVOICE_FORMATS VST3)
+    if(APPLE)
+        list(APPEND ABLEVOICE_FORMATS AU)
+    endif()
+    juce_add_plugin(AbleVoice
+        COMPANY_NAME "ableAEC"
+        BUNDLE_ID "com.ableaec.ablevoice"
+        PLUGIN_MANUFACTURER_CODE Ablc
+        PLUGIN_CODE Avoi
+        FORMATS ${ABLEVOICE_FORMATS}
+        PRODUCT_NAME "AbleVoice"
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        NEEDS_MIDI_OUTPUT FALSE
+        IS_MIDI_EFFECT FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE
+        VST3_CATEGORIES Fx Restoration
+        AU_MAIN_TYPE kAudioUnitType_Effect)
+    target_sources(AbleVoice PRIVATE
+        src/voice/VoiceProcessor.cpp
+        src/voice/VoiceEditor.cpp)
+    target_include_directories(AbleVoice PRIVATE src/voice)
+    if(MSVC)
+        target_compile_options(AbleVoice PRIVATE /utf-8)
+    endif()
+    target_compile_definitions(AbleVoice PUBLIC
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_DISPLAY_SPLASH_SCREEN=0)
+    target_link_libraries(AbleVoice
+        PRIVATE
+            ableaec_dsp
+            AbleAEC_Fonts
+            juce::juce_audio_utils
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_lto_flags
+            juce::juce_recommended_warning_flags)
+
     # End-to-end test that hosts the built VST3 (like a DAW) with the sidechain bus enabled.
     if(ABLEAEC_BUILD_TESTS)
         juce_add_console_app(AbleAecHostTest PRODUCT_NAME "AbleAecHostTest")
@@ -117,6 +163,19 @@ if(ABLEAEC_BUILD_PLUGIN)
             juce::juce_audio_processors
             juce::juce_recommended_config_flags)
         add_dependencies(AbleAecHostTest AbleAEC_VST3)
+        juce_add_console_app(AbleVoiceHostTest PRODUCT_NAME "AbleVoiceHostTest")
+        target_sources(AbleVoiceHostTest PRIVATE tests/VoiceHostTest.cpp)
+        target_compile_definitions(AbleVoiceHostTest PRIVATE
+            JUCE_PLUGINHOST_VST3=1
+            JUCE_WEB_BROWSER=0
+            JUCE_USE_CURL=0)
+        target_link_libraries(AbleVoiceHostTest PRIVATE
+            juce::juce_audio_processors
+            juce::juce_recommended_config_flags)
+        add_dependencies(AbleVoiceHostTest AbleVoice_VST3)
+        add_test(NAME voice_host_test
+                 COMMAND AbleVoiceHostTest "$<GENEX_EVAL:$<TARGET_PROPERTY:AbleVoice_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
+
         add_test(NAME plugin_host_test
                  COMMAND AbleAecHostTest "$<GENEX_EVAL:$<TARGET_PROPERTY:AbleAEC_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
     endif()

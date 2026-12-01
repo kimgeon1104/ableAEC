@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Build the UI font embedded in the plugin: Nanum Gothic (SIL OFL 1.1) cut down to the characters
-the interface uses (printable ASCII + every non-ASCII character in src/plugin/UiStrings.h).
+the interface uses (printable ASCII + every non-ASCII character in src/plugin/UiStrings.h and
+src/voice/VoiceStrings.h, AbleVoice uses the same font).
 
 Because the subset is a Modified Version under the OFL, it must not use the Reserved Font Names
 ("Nanum", "NanumGothic", ...), so it is renamed to "AbleAEC UI KR".
@@ -22,7 +23,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STRINGS = os.path.join(ROOT, "src", "plugin", "UiStrings.h")
+STRINGS = [os.path.join(ROOT, "src", "plugin", "UiStrings.h"), os.path.join(ROOT, "src", "voice", "VoiceStrings.h")]
 OUT_DIR = os.path.join(ROOT, "resources", "fonts")
 FAMILY = "AbleAEC UI KR"
 STYLES = {"Regular": "NanumGothic.ttf", "Bold": "NanumGothicBold.ttf"}
@@ -30,7 +31,7 @@ EXTRA = "·→…–—°±×≈"
 
 
 def wanted_chars():
-    text = open(STRINGS, encoding="utf-8").read()
+    text = "".join(open(p, encoding="utf-8").read() for p in STRINGS)
     chars = {chr(c) for c in range(0x20, 0x7F)}
     chars |= {ch for ch in text if ord(ch) > 0x7E}
     chars |= set(EXTRA)

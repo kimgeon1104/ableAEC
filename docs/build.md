@@ -37,6 +37,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 결과물:
 - 플러그인: `build\AbleAEC_artefacts\Release\VST3\AbleAEC.vst3` → `C:\Program Files\Common Files\VST3\` 에 복사
+- AbleVoice: `build\AbleVoice_artefacts\Release\VST3\AbleVoice.vst3` → 같은 폴더에 복사
 - 앱: `build\AbleAEC_artefacts\Release\Standalone\AbleAEC.exe` (아무 위치에서 실행)
 
 ## macOS
@@ -54,6 +55,8 @@ ctest --test-dir build -C Release --output-on-failure
 | 형식 | 빌드 결과 | 설치 위치 |
 | --- | --- | --- |
 | VST3 | `build/AbleAEC_artefacts/Release/VST3/AbleAEC.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
+| VST3 (AbleVoice) | `build/AbleVoice_artefacts/Release/VST3/AbleVoice.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
+| AU (AbleVoice) | `build/AbleVoice_artefacts/Release/AU/AbleVoice.component` | `~/Library/Audio/Plug-Ins/Components/` |
 | AU | `build/AbleAEC_artefacts/Release/AU/AbleAEC.component` | `~/Library/Audio/Plug-Ins/Components/` |
 | 앱 | `build/AbleAEC_artefacts/Release/Standalone/AbleAEC.app` | `/Applications` 등 아무 곳 |
 
@@ -74,9 +77,9 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/AbleAEC.compo
 
 ## UI 글꼴
 
-한국어 화면용 글꼴 `resources/fonts/AbleAECUiKR-{Regular,Bold}.ttf` 는 나눔고딕(SIL OFL 1.1, `resources/fonts/OFL.txt`)에서 **UI에 쓰는 글자만 남긴 서브셋**입니다 (각 약 75 KB). OFL 규정상 수정본은 원래 이름(Nanum)을 쓸 수 없어 `AbleAEC UI KR` 로 이름을 바꿨습니다.
+한국어 화면용 글꼴 `resources/fonts/AbleAECUiKR-{Regular,Bold}.ttf` 는 AbleAEC와 AbleVoice가 함께 쓰며, 나눔고딕(SIL OFL 1.1, `resources/fonts/OFL.txt`)에서 **UI에 쓰는 글자만 남긴 서브셋**입니다 (각 약 75 KB). OFL 규정상 수정본은 원래 이름(Nanum)을 쓸 수 없어 `AbleAEC UI KR` 로 이름을 바꿨습니다.
 
-`src/plugin/UiStrings.h` 의 한국어 문구를 바꾸면 글꼴을 다시 만들어야 합니다. CI는 `--check` 로 빠진 글자가 있으면 실패합니다.
+`src/plugin/UiStrings.h` 나 `src/voice/VoiceStrings.h` 의 한국어 문구를 바꾸면 글꼴을 다시 만들어야 합니다. CI는 `--check` 로 빠진 글자가 있으면 실패합니다.
 
 ```bash
 sudo apt-get install -y fonts-nanum
@@ -104,9 +107,11 @@ python3 tools/make_ui_font.py --check  # 빠진 글자 검사
 | --- | --- |
 | `aec_sim_test` | 합성 음성 + 가상 방 응답으로 AEC 코어 검증: 단일 발화 ERLE, 더블토크 시 근단 음성 보존, 에코 경로 변화 후 재수렴, 지연 추정, 말이 끊길 때마다 에코 지연이 바뀌는 구간(지연 점프 추종), 참조 없을 때 투명성 |
 | `fft_test`, `fft_test_scalar` | FFT(PFFFT, SIMD 경로와 스칼라 경로)를 4–32768점에서 배정밀도 DFT와 비교, 정방향·역방향 왕복, 정렬되지 않은 포인터, 복사·이동. `fft_test` 는 마이크로 벤치마크도 출력 |
+| `voice_host_test` | 빌드된 AbleVoice VST3를 호스트처럼 로드 → 미리 듣기가 지연으로 보고되는지, 합성 목소리로 학습한 뒤 다른 목소리를 줄이는지, 배운 목소리가 상태(프로젝트)에 저장되어 새 인스턴스에서 바로 동작하는지, 끄기가 그대로 통과하는지 |
 | `plugin_host_test` | 빌드된 VST3를 DAW처럼 로드 → 사이드체인 버스 활성화, 두 Latency 모드의 보고 지연과 실제 출력 정렬 일치, L≠R 스테레오 사이드체인에서 플러그인 경유 에코 제거 (스테레오 vs 모노 참조 비교), 사이드체인 없을 때 통과 동작, 프리셋(호스트 프로그램) 값 적용, MIDI CC 제어 |
 | `tests/realistic/run_realistic.py` | 내 목소리(TTS) + 스피커 소리 6종(음악 3장르·백색잡음·말소리 2종) × 조건(스피커 1/2대, 왜곡, 큰 번짐, 약한 에코, 에코 없음, 에코 켜짐/꺼짐) 17개 시나리오를 가상 방에서 측정. CI(Linux)에서 `--check` 로 20개 회귀 기준치 검사. 자세한 내용: [[realistic-test]] |
 | `tests/realistic/run_voicechat.py` | 통화 앱처럼 상대가 말했다 멈췄다 하고, 말이 다시 시작될 때 에코 지연이 바뀌는 상황 5개. CI(Linux)에서 `--check`. 자세한 내용: [[realistic-test#통화 앱 테스트 (`run_voicechat.py`)|통화 앱 테스트]] |
+| `tests/realistic/run_voice.py` | AbleVoice: 내 목소리 + 다른 목소리(통화 잔여, 방 안 사람) 6개 시나리오에서 내 목소리 보존, 다른 목소리 감쇄, 사이드체인 학습 보호, 마이크가 바뀔 때 재학습(학습 켜짐) / 고정(학습 꺼짐). CI(Linux)에서 `--check --lookahead 100`. 자세한 내용: [[ablevoice#6. 테스트 결과 (시뮬레이션)|AbleVoice 테스트 결과]] |
 
 Linux에서 측정한 결과 예시:
 
